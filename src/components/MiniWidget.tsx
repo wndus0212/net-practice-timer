@@ -4,6 +4,7 @@ import { formatTime } from '../utils/formatters';
 import { Metronome } from '../utils/metronome';
 import { MetronomeControl } from './MetronomeControl';
 import { PomodoroTimer } from './PomodoroTimer';
+import type { PomodoroController } from '../hooks/usePomodoro';
 import { CircularGauge } from './CircularGauge';
 import { Maximize2, Pin, PinOff } from 'lucide-react';
 
@@ -16,6 +17,7 @@ interface MiniWidgetProps {
   currentAudioLevel: number;
   hangTimeRemaining: number;
   metronome: Metronome;
+  pomodoro: PomodoroController;
   tunerResult: TunerResult | null;
   isAudioEngineRunning: boolean;
   onStartAudioEngine: () => void;
@@ -31,6 +33,7 @@ export const MiniWidget: React.FC<MiniWidgetProps> = ({
   practiceDurationSec,
   isPracticing,
   metronome,
+  pomodoro,
   onExpand,
   isAlwaysOnTop,
   onToggleAlwaysOnTop,
@@ -143,8 +146,7 @@ export const MiniWidget: React.FC<MiniWidgetProps> = ({
       >
         <MetronomeControl metronome={metronome} compact={true} theme={theme} />
         <PomodoroTimer
-          isPracticing={isPracticing}
-          onlyCountWhenPlaying={true}
+          pomodoro={pomodoro}
           compact={true}
           theme={theme}
         />

@@ -9,7 +9,7 @@ export function frequencyToNote(frequency: number): TunerResult | null {
   const roundedNote = Math.round(noteNum);
   const cents = Math.floor((noteNum - roundedNote) * 100);
 
-  const noteName = NOTE_STRINGS[roundedNote % 12];
+  const noteName = NOTE_STRINGS[((roundedNote % 12) + 12) % 12];
   const octave = Math.floor(roundedNote / 12) - 1;
 
   return {
@@ -113,6 +113,7 @@ export class AudioEngine {
   private lastUiEmitTime = 0;
   private lastPitchTime = 0;
   private lastDetectedState = false;
+  private startGeneration = 0;
 
   private onVolumeChange?: (volumePercent: number, isSoundDetected: boolean, rawRms: number) => void;
   private onPitchDetected?: (result: TunerResult | null) => void;
@@ -131,17 +132,25 @@ export class AudioEngine {
       onDevicesChange?: (devices: MediaDeviceInfo[]) => void;
     }
   ): Promise<boolean> {
+    const gen = ++this.startGeneration;
+    let localAudioCtx: AudioContext | null = null;
+    let localStream: MediaStream | null = null;
+
     try {
-      this.stop();
+      this.stopInternal();
 
       this.sensitivityThreshold = settings.sensitivityThreshold;
       this.inputGain = settings.inputGain ?? 1.2;
       this.channelMode = settings.channelMode || 'both';
 
       const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-      this.audioCtx = new AudioCtxClass({ latencyHint: 'interactive' });
-      if (this.audioCtx.state === 'suspended') {
-        await this.audioCtx.resume();
+      localAudioCtx = new AudioCtxClass({ latencyHint: 'interactive' });
+      if (localAudioCtx.state === 'suspended') {
+        await localAudioCtx.resume();
+      }
+      if (gen !== this.startGeneration) {
+        if (localAudioCtx.state !== 'closed') void localAudioCtx.close();
+        return false;
       }
 
       // High-compatibility constraints for USB Audio Interfaces & Microphones
@@ -154,14 +163,14 @@ export class AudioEngine {
       };
 
       try {
-        this.micStream = await navigator.mediaDevices.getUserMedia({
+        localStream = await navigator.mediaDevices.getUserMedia({
           audio: audioConstraints,
           video: false,
         });
       } catch (e) {
         // Fallback without deviceId if exact match fails
         console.warn("Exact constraints failed, attempting fallback:", e);
-        this.micStream = await navigator.mediaDevices.getUserMedia({
+        localStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             channelCount: { ideal: 2 },
             echoCancellation: false,
@@ -171,6 +180,15 @@ export class AudioEngine {
           video: false,
         });
       }
+
+      if (gen !== this.startGeneration) {
+        localStream.getTracks().forEach((track) => track.stop());
+        if (localAudioCtx.state !== 'closed') void localAudioCtx.close();
+        return false;
+      }
+
+      this.audioCtx = localAudioCtx;
+      this.micStream = localStream;
 
       this.sourceNode = this.audioCtx.createMediaStreamSource(this.micStream);
 
@@ -213,6 +231,12 @@ export class AudioEngine {
       this.processLoop();
       return true;
     } catch (err) {
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+      }
+      if (localAudioCtx && localAudioCtx.state !== 'closed') {
+        void localAudioCtx.close();
+      }
       console.error("AudioEngine start error:", err);
       return false;
     }
@@ -338,6 +362,11 @@ export class AudioEngine {
   };
 
   stop() {
+    this.startGeneration++;
+    this.stopInternal();
+  }
+
+  private stopInternal() {
     this.isRunning = false;
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.animationFrameId) {

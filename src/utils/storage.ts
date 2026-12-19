@@ -1,4 +1,4 @@
-import type { InstrumentCategory, PracticeSession, AudioSettings } from '../types';
+import type { InstrumentCategory, PracticeSession, AudioSettings, MidiSettings } from '../types';
 import { getLocalDateString } from './formatters';
 
 export const DEFAULT_CATEGORIES: InstrumentCategory[] = [
@@ -20,10 +20,16 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   autoSaveIntervalSec: 30,
 };
 
+export const DEFAULT_MIDI_SETTINGS: MidiSettings = {
+  enabled: true,
+  selectedDeviceId: 'all',
+};
+
 const STORAGE_KEYS = {
   CATEGORIES: 'practice_app_categories',
   SESSIONS: 'practice_app_sessions',
   SETTINGS_AUDIO: 'practice_app_audio_settings',
+  SETTINGS_MIDI: 'practice_app_midi_settings',
   CURRENT_CATEGORY: 'practice_app_current_category',
   WIDGET_ORDER: 'practice_app_widget_order',
   TARGET_PRACTICE_MINS: 'practice_app_target_mins',
@@ -113,14 +119,40 @@ export const Storage = {
     safeSetItem(STORAGE_KEYS.SETTINGS_AUDIO, JSON.stringify(sanitizeAudioSettings(settings)));
   },
 
+  getMidiSettings(): MidiSettings {
+    const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS_MIDI);
+    if (!raw) return { ...DEFAULT_MIDI_SETTINGS };
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_MIDI_SETTINGS };
+      return {
+        enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_MIDI_SETTINGS.enabled,
+        selectedDeviceId: typeof parsed.selectedDeviceId === 'string' && parsed.selectedDeviceId ? parsed.selectedDeviceId : 'all',
+      };
+    } catch {
+      return { ...DEFAULT_MIDI_SETTINGS };
+    }
+  },
+
+  saveMidiSettings(settings: MidiSettings) {
+    safeSetItem(
+      STORAGE_KEYS.SETTINGS_MIDI,
+      JSON.stringify({
+        enabled: Boolean(settings.enabled),
+        selectedDeviceId: typeof settings.selectedDeviceId === 'string' && settings.selectedDeviceId ? settings.selectedDeviceId : 'all',
+      })
+    );
+  },
+
   getCategories(): InstrumentCategory[] {
     const raw = localStorage.getItem(STORAGE_KEYS.CATEGORIES);
     if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(DEFAULT_CATEGORIES));
+      safeSetItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(DEFAULT_CATEGORIES));
       return DEFAULT_CATEGORIES;
     }
     try {
-      const parsed: InstrumentCategory[] = JSON.parse(raw);
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_CATEGORIES;
       const iconMap: Record<string, string> = {
         guitar: '🎸',
         piano: '🎹',
@@ -129,13 +161,14 @@ export const Storage = {
         vocal: '🎤',
         etc: '🎵',
       };
-      const cleaned = parsed.map((c) => ({
-        ...c,
-        name: c.name.replace(/\s*\([^)]*\)/g, '').trim(),
-        icon: c.icon || iconMap[c.id] || '🎵',
-      }));
-      localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(cleaned));
-      return cleaned;
+      const cleaned = parsed
+        .filter((c: any) => c && typeof c === 'object' && typeof c.id === 'string' && typeof c.name === 'string' && c.name.trim().length > 0)
+        .map((c: InstrumentCategory) => ({
+          ...c,
+          name: c.name.trim(),
+          icon: c.icon || iconMap[c.id] || '🎵',
+        }));
+      return cleaned.length > 0 ? cleaned : DEFAULT_CATEGORIES;
     } catch {
       return DEFAULT_CATEGORIES;
     }
@@ -286,6 +319,7 @@ export const Storage = {
       categories: this.getCategories(),
       sessions: this.getSessions(),
       audioSettings: this.getAudioSettings(),
+      midiSettings: this.getMidiSettings(),
       targetPracticeMins: this.getTargetPracticeMins(),
       widgetOrder: this.getWidgetOrder(),
     };
@@ -302,14 +336,23 @@ export const Storage = {
         return { ok: false, error: '세션 또는 카테고리 데이터가 누락되었습니다.' };
       }
 
-      const validCategories: InstrumentCategory[] = parsed.categories.filter(
-        (c: any) =>
-          c &&
-          typeof c === 'object' &&
-          typeof c.id === 'string' &&
-          typeof c.name === 'string' &&
-          typeof c.color === 'string'
-      );
+      const validCategories: InstrumentCategory[] = parsed.categories
+        .filter(
+          (c: any) =>
+            c &&
+            typeof c === 'object' &&
+            typeof c.id === 'string' &&
+            c.id.trim().length > 0 &&
+            typeof c.name === 'string' &&
+            c.name.trim().length > 0 &&
+            typeof c.color === 'string'
+        )
+        .map((c: any) => ({
+          id: c.id.trim(),
+          name: c.name.trim(),
+          color: c.color,
+          icon: typeof c.icon === 'string' && c.icon ? c.icon : '🎵',
+        }));
       if (validCategories.length === 0) {
         return { ok: false, error: '유효한 악기 카테고리 데이터가 없습니다.' };
       }
@@ -321,10 +364,12 @@ export const Storage = {
           typeof s.id === 'string' &&
           typeof s.date === 'string' &&
           typeof s.durationSec === 'number' &&
+          Number.isFinite(s.durationSec) &&
           s.durationSec >= 0 &&
           typeof s.categoryId === 'string' &&
           typeof s.categoryName === 'string' &&
-          typeof s.timestamp === 'number'
+          typeof s.timestamp === 'number' &&
+          Number.isFinite(s.timestamp)
       );
 
       this.saveCategories(validCategories);
@@ -335,7 +380,16 @@ export const Storage = {
       if (parsed.audioSettings && typeof parsed.audioSettings === 'object') {
         this.saveAudioSettings(sanitizeAudioSettings(parsed.audioSettings));
       }
-      if (typeof parsed.targetPracticeMins === 'number' && parsed.targetPracticeMins > 0) {
+      if (parsed.midiSettings && typeof parsed.midiSettings === 'object') {
+        this.saveMidiSettings({
+          enabled: typeof parsed.midiSettings.enabled === 'boolean' ? parsed.midiSettings.enabled : true,
+          selectedDeviceId:
+            typeof parsed.midiSettings.selectedDeviceId === 'string' && parsed.midiSettings.selectedDeviceId
+              ? parsed.midiSettings.selectedDeviceId
+              : 'all',
+        });
+      }
+      if (typeof parsed.targetPracticeMins === 'number' && Number.isFinite(parsed.targetPracticeMins) && parsed.targetPracticeMins > 0) {
         this.saveTargetPracticeMins(Math.min(600, Math.round(parsed.targetPracticeMins)));
       }
       if (isValidWidgetOrder(parsed.widgetOrder)) {

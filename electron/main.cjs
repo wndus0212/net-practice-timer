@@ -54,13 +54,20 @@ function createWindow() {
     event.preventDefault();
   });
 
-  // Restrict permissions strictly to microphone and MIDI devices
-  const allowedPermissions = new Set(['media', 'midi', 'midiSysex']);
+  // Restrict permissions strictly to microphone and non-sysex MIDI on trusted app origins
+  const allowedPermissions = new Set(['media', 'midi']);
+  const isTrustedOrigin = (webContents) => {
+    if (!webContents) return false;
+    const url = webContents.getURL();
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    if (devUrl && url.startsWith(devUrl)) return true;
+    return url.toLowerCase().startsWith('file://');
+  };
   mainWindow.webContents.session.setPermissionCheckHandler((webContents, permission) => {
-    return allowedPermissions.has(permission);
+    return isTrustedOrigin(webContents) && allowedPermissions.has(permission);
   });
   mainWindow.webContents.session.setPermissionRequestHandler((webContents, permission, callback) => {
-    callback(allowedPermissions.has(permission));
+    callback(isTrustedOrigin(webContents) && allowedPermissions.has(permission));
   });
   mainWindow.webContents.session.setDevicePermissionHandler(() => false);
 

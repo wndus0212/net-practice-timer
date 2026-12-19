@@ -6,6 +6,7 @@ import { Metronome } from './utils/metronome';
 import { Storage } from './utils/storage';
 import { ThemeManager } from './utils/theme';
 import { getLocalDateString } from './utils/formatters';
+import { usePomodoro } from './hooks/usePomodoro';
 import { Header } from './components/Header';
 import { MiniWidget } from './components/MiniWidget';
 import { PracticePanel } from './components/PracticePanel';
@@ -42,10 +43,7 @@ export function App() {
   // Audio Settings (Default hangTimeSec: 5.0)
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => Storage.getAudioSettings());
 
-  const [midiSettings, setMidiSettings] = useState<MidiSettings>({
-    enabled: true,
-    selectedDeviceId: 'all',
-  });
+  const [midiSettings, setMidiSettings] = useState<MidiSettings>(() => Storage.getMidiSettings());
 
   // Detection Realtime States
   const [currentAudioLevel, setCurrentAudioLevel] = useState<number>(0);
@@ -141,20 +139,29 @@ export function App() {
     ThemeManager.applyCssVariables(theme);
     startAudio();
 
-    midiEngine.current.init(
-      () => {
-        setIsMidiActive(true);
-        lastActiveTimestampRef.current = performance.now();
+    midiEngine.current
+      .init(
+        () => {
+          setIsMidiActive(true);
+          lastActiveTimestampRef.current = performance.now();
 
-        if (midiTimeoutRef.current) clearTimeout(midiTimeoutRef.current);
-        midiTimeoutRef.current = window.setTimeout(() => {
-          setIsMidiActive(false);
-        }, 1200);
-      },
-      (devices) => {
-        setMidiDevices(devices);
-      }
-    );
+          if (midiTimeoutRef.current) clearTimeout(midiTimeoutRef.current);
+          midiTimeoutRef.current = window.setTimeout(() => {
+            setIsMidiActive(false);
+          }, 1200);
+        },
+        (devices) => {
+          setMidiDevices(devices);
+        }
+      )
+      .then((ok) => {
+        if (ok) {
+          const savedMidi = Storage.getMidiSettings();
+          midiEngine.current.setListening(savedMidi.enabled);
+          midiEngine.current.setSelectedDevice(savedMidi.selectedDeviceId);
+          setMidiDevices(midiEngine.current.getDevices());
+        }
+      });
 
     return () => {
       audioEngine.current.stop();
@@ -170,7 +177,7 @@ export function App() {
 
     const timerInterval = setInterval(() => {
       const now = performance.now();
-      const deltaSec = Math.max(0, (now - lastTickTimeRef.current) / 1000);
+      const deltaSec = Math.min(2.0, Math.max(0, (now - lastTickTimeRef.current) / 1000));
       lastTickTimeRef.current = now;
 
       // Handle midnight date rollover cleanly
@@ -293,6 +300,11 @@ export function App() {
   };
 
   const handleRestoreData = () => {
+    activeSessionRef.current = null;
+    lastSavedDurationRef.current = 0;
+    inactiveCounterRef.current = 0;
+    fractionalSecRef.current = 0;
+
     const nextCategories = Storage.getCategories();
     setCategories(nextCategories);
     if (nextCategories.length > 0) {
@@ -300,12 +312,17 @@ export function App() {
     }
     const nextAudio = Storage.getAudioSettings();
     setAudioSettings(nextAudio);
+    const nextMidi = Storage.getMidiSettings();
+    setMidiSettings(nextMidi);
+    midiEngine.current.setListening(nextMidi.enabled);
+    midiEngine.current.setSelectedDevice(nextMidi.selectedDeviceId);
     setTargetMins(Storage.getTargetPracticeMins());
     setPracticeDurationSec(Storage.getTodayStats().totalSec);
     setStatsUpdateKey((k) => k + 1);
   };
 
   const isPracticing = isSoundDetected || isMidiActive || hangTimeRemaining > 0;
+  const pomodoro = usePomodoro(isPracticing, true);
 
   // Mini Widget View
   if (viewMode === 'mini') {
@@ -319,6 +336,7 @@ export function App() {
         currentAudioLevel={currentAudioLevel}
         hangTimeRemaining={hangTimeRemaining}
         metronome={metronome.current}
+        pomodoro={pomodoro}
         tunerResult={tunerResult}
         isAudioEngineRunning={isAudioRunning}
         onStartAudioEngine={() => startAudio()}
@@ -366,6 +384,7 @@ export function App() {
             onSaveSession={handleSaveSession}
             onResetTimer={handleResetTimer}
             metronome={metronome.current}
+            pomodoro={pomodoro}
             audioSettings={audioSettings}
             onUpdateAudioSettings={handleUpdateAudioSettings}
             theme={theme}
@@ -399,7 +418,11 @@ export function App() {
             onUpdateAudioSettings={handleUpdateAudioSettings}
             midiSettings={midiSettings}
             onUpdateMidiSettings={(newSet) => {
-              setMidiSettings((prev) => ({ ...prev, ...newSet }));
+              setMidiSettings((prev) => {
+                const updated = { ...prev, ...newSet };
+                Storage.saveMidiSettings(updated);
+                return updated;
+              });
               if (newSet.enabled !== undefined) {
                 midiEngine.current.setListening(newSet.enabled);
               }

@@ -4,6 +4,7 @@ import { formatTime } from '../utils/formatters';
 import { Metronome } from '../utils/metronome';
 import { MetronomeControl } from './MetronomeControl';
 import { PomodoroTimer } from './PomodoroTimer';
+import type { PomodoroController } from '../hooks/usePomodoro';
 import { CircularGauge } from './CircularGauge';
 import { HardwareVuMeter } from './HardwareVuMeter';
 import { Storage } from '../utils/storage';
@@ -23,6 +24,7 @@ interface PracticePanelProps {
   onSaveSession: () => void;
   onResetTimer: () => void;
   metronome: Metronome;
+  pomodoro: PomodoroController;
   audioSettings: AudioSettings;
   onUpdateAudioSettings: (newSettings: Partial<AudioSettings>) => void;
   theme: FullTheme;
@@ -45,6 +47,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
   onSaveSession,
   onResetTimer,
   metronome,
+  pomodoro,
   audioSettings,
   onUpdateAudioSettings,
   theme,
@@ -530,8 +533,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
               }`}
             >
               <PomodoroTimer
-                isPracticing={isPracticing}
-                onlyCountWhenPlaying={true}
+                pomodoro={pomodoro}
                 theme={theme}
                 dragHandle={renderGripHandle(index)}
               />

@@ -67,9 +67,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   const handleAddCategorySubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatName.trim()) return;
+    const cleanName = newCatName.trim();
+    if (!cleanName) return;
 
-    const cleanName = newCatName.trim().replace(/\s*\([^)]*\)/g, '');
     const newCategory: InstrumentCategory = {
       id: 'cat_' + Date.now(),
       name: cleanName,
