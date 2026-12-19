@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Soft Dark Slate Background Gradient (Low Eye Strain) -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#222933" />
+      <stop offset="100%" stop-color="#151A21" />
+    </linearGradient>
+
+    <!-- Soft Metallic Slate Border -->
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3B4656" />
+      <stop offset="100%" stop-color="#1F2630" />
+    </linearGradient>
+
+    <!-- Calm Sage Green Timer Wedge Gradient (Eye-Friendly) -->
+    <linearGradient id="wedgeGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#64C59E" />
+      <stop offset="100%" stop-color="#439E7B" />
+    </linearGradient>
+
+    <!-- Soft Drop Shadow for Main Symbol -->
+    <filter id="symbolShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="#090D12" flood-opacity="0.4" />
+    </filter>
+  </defs>
+
+  <!-- 1. Squircle Container -->
+  <rect
+    x="32"
+    y="32"
+    width="960"
+    height="960"
+    rx="216"
+    ry="216"
+    fill="url(#bgGrad)"
+    stroke="url(#borderGrad)"
+    stroke-width="10"
+  />
+
+  <!-- Main Symbol Group -->
+  <g transform="translate(8, -10)" filter="url(#symbolShadow)">
+    <!-- 2. Clock Dial Inset Background -->
+    <circle cx="420" cy="616" r="218" fill="#10151B" />
+
+    <!-- 3. Calm Sage Green Timer Wedge (12 o'clock to 3 o'clock, exact 90 deg) -->
+    <path
+      d="M 420 616 L 420 444 A 172 172 0 0 1 592 616 Z"
+      fill="url(#wedgeGrad)"
+    />
+
+    <!-- 4. Minimal 4-Point Cardinal Ticks -->
+    <rect x="412" y="446" width="16" height="34" rx="8" fill="#E8EDF2" />
+    <rect x="556" y="608" width="34" height="16" rx="8" fill="#E8EDF2" />
+    <rect x="412" y="752" width="16" height="34" rx="8" fill="#5C6B7E" />
+    <rect x="250" y="608" width="34" height="16" rx="8" fill="#5C6B7E" />
+
+    <!-- 5. Clock Ring (Soft Off-White) -->
+    <circle
+      cx="420"
+      cy="616"
+      r="218"
+      fill="none"
+      stroke="#E8EDF2"
+      stroke-width="54"
+    />
+
+    <!-- 6. Unified Seamless Stem + Flag Path -->
+    <path
+      d="M 611 616
+         L 611 200
+         C 611 178, 628 166, 650 168
+         C 756 178, 826 250, 840 356
+         C 848 416, 828 476, 786 518
+         C 800 458, 794 398, 766 348
+         C 740 302, 704 274, 665 264
+         L 665 616
+         Z"
+      fill="#E8EDF2"
+    />
+
+    <!-- 7. Center Hardware Pivot Pin -->
+    <circle cx="420" cy="616" r="34" fill="#E8EDF2" />
+    <circle cx="420" cy="616" r="12" fill="#182028" />
+  </g>
+</svg>

@@ -1,0 +1,348 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Play, Square, Plus, Minus, SlidersHorizontal } from 'lucide-react';
+import { Metronome } from '../utils/metronome';
+import type { FullTheme } from '../types';
+
+interface MetronomeControlProps {
+  metronome: Metronome;
+  compact?: boolean;
+  theme?: FullTheme;
+  dragHandle?: React.ReactNode;
+}
+
+const DENOMINATORS = [2, 4, 8, 16];
+const POPULAR_PRESETS = [
+  { num: 4, den: 4, label: '4/4' },
+  { num: 3, den: 4, label: '3/4' },
+  { num: 6, den: 8, label: '6/8' },
+  { num: 5, den: 4, label: '5/4' },
+  { num: 7, den: 8, label: '7/8' },
+  { num: 12, den: 8, label: '12/8' },
+];
+
+export const MetronomeControl: React.FC<MetronomeControlProps> = ({
+  metronome,
+  compact = false,
+  theme,
+  dragHandle,
+}) => {
+  const [isPlaying, setIsPlaying] = useState(metronome.isActive());
+  const [bpm, setBpm] = useState(metronome.getBpm());
+  const [numerator, setNumerator] = useState(metronome.getNumerator());
+  const [denominator, setDenominator] = useState(metronome.getDenominator());
+  const [currentBeat, setCurrentBeat] = useState(-1);
+  const [showCustomSignature, setShowCustomSignature] = useState(false);
+
+  const accentColor = theme?.accent || '#f59e0b';
+  const tapTimesRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    metronome.setOnBeat((beat) => {
+      setCurrentBeat(beat);
+    });
+  }, [metronome]);
+
+  const handleToggle = () => {
+    const active = metronome.toggle();
+    setIsPlaying(active);
+    if (!active) setCurrentBeat(-1);
+  };
+
+  const handleBpmChange = (newBpm: number) => {
+    const clamped = Math.max(30, Math.min(280, newBpm));
+    setBpm(clamped);
+    metronome.setBpm(clamped);
+  };
+
+  const handleNumeratorChange = (newNum: number) => {
+    const clamped = Math.max(1, Math.min(16, newNum));
+    setNumerator(clamped);
+    metronome.setTimeSignature(clamped, denominator);
+  };
+
+  const handleDenominatorChange = (newDen: number) => {
+    setDenominator(newDen);
+    metronome.setTimeSignature(numerator, newDen);
+  };
+
+  const applyPreset = (num: number, den: number) => {
+    setNumerator(num);
+    setDenominator(den);
+    metronome.setTimeSignature(num, den);
+  };
+
+  const handleTapTempo = () => {
+    const now = performance.now();
+    const tapTimes = tapTimesRef.current;
+    
+    if (tapTimes.length > 0 && now - tapTimes[tapTimes.length - 1] > 2000) {
+      tapTimes.length = 0;
+    }
+
+    tapTimes.push(now);
+    if (tapTimes.length > 4) {
+      tapTimes.shift();
+    }
+
+    if (tapTimes.length >= 2) {
+      const intervals = [];
+      for (let i = 1; i < tapTimes.length; i++) {
+        intervals.push(tapTimes[i] - tapTimes[i - 1]);
+      }
+      const avgInterval = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+      const calculatedBpm = Math.round(60000 / avgInterval);
+      handleBpmChange(calculatedBpm);
+    }
+  };
+
+  const bgMain = theme?.bgMain || '#14191f';
+  const bgPanel = theme?.bgPanel || '#1b2129';
+  const bgCard = theme?.bgCard || '#232b35';
+  const borderColor = theme?.border || '#2f3946';
+  const textPrimary = theme?.textPrimary || '#e8edf2';
+  const textSecondary = theme?.textSecondary || '#8694a6';
+
+  if (compact) {
+    return (
+      <div
+        className="flex items-center gap-1.5 rounded-[2px] px-2 py-1 border"
+        style={{ backgroundColor: bgCard, borderColor }}
+      >
+        <button
+          onClick={handleToggle}
+          className="p-1 rounded-[1px] text-[10px] font-mono font-bold transition-colors"
+          style={
+            isPlaying
+              ? { backgroundColor: accentColor, color: '#000' }
+              : { backgroundColor: bgPanel, color: textPrimary }
+          }
+          title={isPlaying ? "정지" : "시작"}
+        >
+          {isPlaying ? <Square className="w-2.5 h-2.5 fill-current" /> : <Play className="w-2.5 h-2.5 fill-current" />}
+        </button>
+        <span className="text-xs font-mono font-bold tabular-nums" style={{ color: textPrimary }}>{bpm}</span>
+        <span className="text-[9px] font-mono font-bold" style={{ color: accentColor }}>
+          {numerator}/{denominator}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="p-3.5 rounded-[4px] border"
+      style={{
+        backgroundColor: bgPanel,
+        borderColor,
+      }}
+    >
+      {/* Header */}
+      <div
+        className="flex items-center justify-between pb-2 mb-2 border-b"
+        style={{ borderColor }}
+      >
+        <span className="text-[10px] font-mono tracking-wider font-bold uppercase" style={{ color: textSecondary }}>
+          METRONOME // {numerator}/{denominator}
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setShowCustomSignature(!showCustomSignature)}
+            className="flex items-center gap-1 px-1.5 py-0.5 rounded-[2px] text-[9px] font-mono border transition-colors"
+            style={
+              showCustomSignature
+                ? { color: accentColor, borderColor: `${accentColor}60`, backgroundColor: `${accentColor}15` }
+                : { color: textSecondary, borderColor, backgroundColor: bgCard }
+            }
+          >
+            <SlidersHorizontal className="w-2.5 h-2.5" />
+            <span>박자 상세</span>
+          </button>
+          {dragHandle}
+        </div>
+      </div>
+
+      {/* Preset Buttons */}
+      <div className="grid grid-cols-6 gap-1 mb-2.5">
+        {POPULAR_PRESETS.map((p) => {
+          const isSelected = numerator === p.num && denominator === p.den;
+          return (
+            <button
+              key={p.label}
+              onClick={() => applyPreset(p.num, p.den)}
+              className="py-1 text-[10px] font-mono rounded-[2px] font-bold transition-colors border"
+              style={
+                isSelected
+                  ? { backgroundColor: accentColor, color: '#000', borderColor: accentColor }
+                  : { backgroundColor: bgCard, color: textSecondary, borderColor }
+              }
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Custom Time Signature Drawer */}
+      {showCustomSignature && (
+        <div
+          className="mb-2.5 p-2 rounded-[2px] border"
+          style={{ backgroundColor: bgMain, borderColor }}
+        >
+          <div className="grid grid-cols-2 gap-2">
+            {/* Numerator */}
+            <div
+              className="p-1.5 rounded-[2px] border"
+              style={{ backgroundColor: bgPanel, borderColor }}
+            >
+              <span className="text-[9px] font-mono block mb-0.5" style={{ color: textSecondary }}>
+                분자 (1~16)
+              </span>
+              <div className="flex items-center justify-between">
+                <button
+                  onClick={() => handleNumeratorChange(numerator - 1)}
+                  className="p-1 rounded-[1px] border"
+                  style={{ backgroundColor: bgCard, borderColor, color: textPrimary }}
+                >
+                  <Minus className="w-2.5 h-2.5" />
+                </button>
+                <span className="text-lg font-mono font-bold tabular-nums" style={{ color: accentColor }}>
+                  {numerator}
+                </span>
+                <button
+                  onClick={() => handleNumeratorChange(numerator + 1)}
+                  className="p-1 rounded-[1px] border"
+                  style={{ backgroundColor: bgCard, borderColor, color: textPrimary }}
+                >
+                  <Plus className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Denominator */}
+            <div
+              className="p-1.5 rounded-[2px] border"
+              style={{ backgroundColor: bgPanel, borderColor }}
+            >
+              <span className="text-[9px] font-mono block mb-0.5" style={{ color: textSecondary }}>
+                분모
+              </span>
+              <div className="grid grid-cols-4 gap-1">
+                {DENOMINATORS.map((den) => (
+                  <button
+                    key={den}
+                    onClick={() => handleDenominatorChange(den)}
+                    className="py-1 text-[11px] font-mono font-bold rounded-[1px] transition-colors border"
+                    style={
+                      denominator === den
+                        ? { backgroundColor: accentColor, color: '#000', borderColor: accentColor }
+                        : { backgroundColor: bgCard, color: textSecondary, borderColor }
+                    }
+                  >
+                    {den}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Beat Indicator */}
+      <div
+        className="flex items-center justify-center gap-1.5 mb-2.5 h-6 px-3 py-0 rounded-[2px] border overflow-hidden select-none"
+        style={{ backgroundColor: bgCard, borderColor }}
+      >
+        {Array.from({ length: numerator }).map((_, idx) => {
+          const isCurrent = isPlaying && currentBeat === idx;
+          const isAccent = idx === 0;
+
+          return (
+            <div
+              key={idx}
+              className="transition-all duration-75 rounded-[1px] shrink-0 self-center"
+              style={{
+                width: isCurrent ? '18px' : '12px',
+                height: '8px',
+                backgroundColor: isCurrent
+                  ? isAccent
+                    ? accentColor
+                    : textPrimary
+                  : borderColor,
+                boxShadow: isCurrent && isAccent ? `0 0 6px ${accentColor}` : 'none',
+              }}
+            />
+          );
+        })}
+      </div>
+
+      {/* BPM Controls */}
+      <div
+        className="flex items-center justify-between gap-3 mb-2.5 p-2 rounded-[2px] border"
+        style={{ backgroundColor: bgCard, borderColor }}
+      >
+        <button
+          onClick={() => handleBpmChange(bpm - 1)}
+          className="p-1 rounded-[2px] border transition-colors"
+          style={{ backgroundColor: bgPanel, borderColor, color: textPrimary }}
+        >
+          <Minus className="w-3 h-3" />
+        </button>
+
+        <div className="flex-1 flex flex-col items-center">
+          <div className="text-xl font-black font-mono tracking-tight tabular-nums" style={{ color: textPrimary }}>
+            {bpm} <span className="text-[10px] font-normal" style={{ color: textSecondary }}>BPM</span>
+          </div>
+          <input
+            type="range"
+            min="30"
+            max="260"
+            value={bpm}
+            onChange={(e) => handleBpmChange(Number(e.target.value))}
+            className="w-full h-1 rounded appearance-none cursor-pointer mt-1"
+            style={{ accentColor, backgroundColor: borderColor }}
+          />
+        </div>
+
+        <button
+          onClick={() => handleBpmChange(bpm + 1)}
+          className="p-1 rounded-[2px] border transition-colors"
+          style={{ backgroundColor: bgPanel, borderColor, color: textPrimary }}
+        >
+          <Plus className="w-3 h-3" />
+        </button>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex items-center gap-2">
+        <button
+          onClick={handleToggle}
+          className="flex-1 py-1.5 px-3 rounded-[2px] font-mono font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+          style={
+            isPlaying
+              ? { backgroundColor: bgCard, color: '#ef4444', border: '1px solid #ef4444' }
+              : { backgroundColor: accentColor, color: '#000' }
+          }
+        >
+          {isPlaying ? (
+            <>
+              <Square className="w-2.5 h-2.5 fill-current" /> STOP
+            </>
+          ) : (
+            <>
+              <Play className="w-2.5 h-2.5 fill-current" /> START [{numerator}/{denominator}]
+            </>
+          )}
+        </button>
+
+        <button
+          onClick={handleTapTempo}
+          className="px-3 py-1.5 rounded-[2px] text-xs font-mono font-bold border transition-colors"
+          style={{ backgroundColor: bgCard, borderColor, color: textPrimary }}
+        >
+          TAP
+        </button>
+      </div>
+    </div>
+  );
+};
