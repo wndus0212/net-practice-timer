@@ -33,19 +33,31 @@
 
 ---
 
-## 🚀 실행 방법
+## ⬇️ 다운로드 및 실행 방법 (Windows)
 
-### 방법 1: 데스크톱 앱 (Electron Always-on-Top 미니 위젯)
+별도의 설정이나 명령어 입력 없이, 설치 후 **바탕화면 아이콘을 더블클릭**하여 바로 실행할 수 있습니다.
+
+1. 👉 **[최신 버전 다운로드 페이지 (Releases)](https://github.com/wndus0212/net-practice-timer/releases/latest)** 로 이동합니다.
+2. 아래 두 파일 중 원하는 방식을 내려받습니다.
+   - **설치 프로그램 (권장)**: `Net Practice Timer Setup 1.0.0.exe`
+     - 실행하여 설치를 마치면 **바탕화면**과 **시작 메뉴**에 `Net Practice Timer` 아이콘이 생성됩니다.
+     - 이후에는 바탕화면 아이콘을 눌러 바로 실행할 수 있습니다.
+   - **포터블 버전 (무설치)**: `Net Practice Timer 1.0.0.exe`
+     - 별도 설치 없이 내려받은 파일 아이콘을 더블클릭하면 즉시 실행됩니다.
+
+> **Windows 보안 경고(SmartScreen)가 뜰 경우**
+> 개인 배포 프로그램으로 코드 서명이 되어 있지 않아 경고가 표시될 수 있습니다. 경고 창에서 **추가 정보 → 실행**을 클릭하면 정상적으로 실행됩니다.
+
+---
+
+<details>
+<summary>🛠️ 개발자용 소스코드 실행 및 빌드 방법</summary>
+
 ```bash
-# 개발 모드로 실행 (핫 리로드 지원)
-npm run electron:dev
-
-# 또는 빌드된 정적 앱으로 실행
-npm run electron:start
+npm install
+npm run electron:dev   # 데스크톱 앱 개발 실행
+npm run dev            # 웹 브라우저 개발 실행
+npm run dist           # Windows 설치 파일(.exe) 빌드
 ```
 
-### 방법 2: 웹 브라우저에서 실행 (Chrome, Edge 등)
-```bash
-npm run dev
-```
-브라우저에서 `http://localhost:5173` 접속 후 마이크 권한을 허용하면 즉시 사용 가능합니다.
+</details>
