@@ -39,10 +39,10 @@
 
 1. 👉 **[최신 버전 다운로드 페이지 (Releases)](https://github.com/wndus0212/net-practice-timer/releases/latest)** 로 이동합니다.
 2. 아래 두 파일 중 원하는 방식을 내려받습니다.
-   - **설치 프로그램 (권장)**: `Net Practice Timer Setup 1.0.1.exe`
+   - **설치 프로그램 (권장)**: `Net Practice Timer Setup 1.1.0.exe`
      - 실행하여 설치를 마치면 **바탕화면**과 **시작 메뉴**에 `Net Practice Timer` 아이콘이 생성됩니다.
      - 이후에는 바탕화면 아이콘을 눌러 바로 실행할 수 있습니다.
-   - **포터블 버전 (무설치)**: `Net Practice Timer 1.0.1.exe`
+   - **포터블 버전 (무설치)**: `Net Practice Timer 1.1.0.exe`
      - 별도 설치 없이 내려받은 파일 아이콘을 더블클릭하면 즉시 실행됩니다.
 
 > **Windows 보안 경고(SmartScreen)가 뜰 경우**

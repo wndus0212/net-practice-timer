@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import type { InstrumentCategory, PracticeSession, TunerResult, AudioSettings, MidiSettings, ViewMode, ActiveTab, FullTheme } from './types';
+import type { InstrumentCategory, PracticeSession, TunerResult, AudioSettings, MidiSettings, ViewMode, ActiveTab, FullTheme, AppUpdateState } from './types';
 import { AudioEngine } from './utils/audioDetector';
 import { MidiEngine, type MidiDeviceInfo } from './utils/midiDetector';
 import { Metronome } from './utils/metronome';
@@ -13,7 +13,7 @@ import { PracticePanel } from './components/PracticePanel';
 import { TunerPanel } from './components/TunerPanel';
 import { StatsPanel } from './components/StatsPanel';
 import { SettingsPanel } from './components/SettingsPanel';
-import { Activity, Disc, BarChart2, Settings } from 'lucide-react';
+import { Activity, Disc, BarChart2, Settings, ArrowUpCircle, X } from 'lucide-react';
 
 export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('full');
@@ -40,6 +40,20 @@ export function App() {
   const fractionalSecRef = useRef<number>(0);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
 
+  // App Update State (Electron desktop only)
+  const [updateState, setUpdateState] = useState<AppUpdateState>({
+    supported: Boolean(typeof window !== 'undefined' && window.electronAPI?.checkForUpdates),
+    status: 'idle',
+    currentVersion: '1.1.0',
+    latestVersion: '1.1.0',
+    releaseNotes: '',
+    releaseUrl: 'https://github.com/wndus0212/net-practice-timer/releases/latest',
+    installerName: null,
+    installerSize: 0,
+    downloadPercent: 0,
+  });
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
+
   // Audio Settings (Default hangTimeSec: 5.0)
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(() => Storage.getAudioSettings());
 
@@ -56,7 +70,7 @@ export function App() {
 
   const audioEngine = useRef<AudioEngine>(new AudioEngine());
   const midiEngine = useRef<MidiEngine>(new MidiEngine());
-  const metronome = useRef<Metronome>(new Metronome());
+  const metronome = useRef<Metronome>(new Metronome(Storage.getMetronomeSettings()));
 
   const lastActiveTimestampRef = useRef<number>(0);
   const midiTimeoutRef = useRef<number | null>(null);
@@ -275,13 +289,127 @@ export function App() {
     setCurrentCategory(category);
   };
 
-  const handleSaveSession = () => {
+  const handleSaveSession = useCallback(() => {
     if (activeSessionRef.current && activeSessionRef.current.durationSec >= 3) {
       Storage.upsertSession(activeSessionRef.current);
       lastSavedDurationRef.current = activeSessionRef.current.durationSec;
     }
     setStatsUpdateKey((k) => k + 1);
-  };
+  }, []);
+
+  const handleCheckForUpdates = useCallback(async (silent = false) => {
+    const api = window.electronAPI;
+    if (!api?.checkForUpdates) return;
+
+    if (!silent) {
+      setUpdateState((prev) => ({ ...prev, status: 'checking', error: undefined }));
+    }
+
+    const res = await api.checkForUpdates();
+    if (!res.ok) {
+      if (silent) {
+        setUpdateState((prev) => ({ ...prev, currentVersion: res.currentVersion || prev.currentVersion }));
+      } else {
+        setUpdateState((prev) => ({
+          ...prev,
+          status: 'error',
+          currentVersion: res.currentVersion || prev.currentVersion,
+          releaseUrl: res.releaseUrl || prev.releaseUrl,
+          error: res.error || '업데이트 확인에 실패했습니다.',
+        }));
+      }
+      return;
+    }
+
+    if (res.hasUpdate) {
+      setUpdateBannerDismissed(false);
+      setUpdateState((prev) => ({
+        ...prev,
+        status: 'available',
+        currentVersion: res.currentVersion,
+        latestVersion: res.latestVersion,
+        releaseNotes: res.releaseNotes,
+        releaseUrl: res.releaseUrl,
+        installerName: res.installerName,
+        installerSize: res.installerSize,
+        downloadPercent: 0,
+        error: undefined,
+      }));
+    } else {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: silent ? 'idle' : 'up-to-date',
+        currentVersion: res.currentVersion,
+        latestVersion: res.latestVersion,
+        releaseNotes: res.releaseNotes,
+        releaseUrl: res.releaseUrl,
+        installerName: res.installerName,
+        installerSize: res.installerSize,
+        error: undefined,
+      }));
+    }
+  }, []);
+
+  const handleDownloadAndInstallUpdate = useCallback(async () => {
+    const api = window.electronAPI;
+    if (!api?.downloadUpdate || !api?.installUpdate) return;
+
+    setUpdateBannerDismissed(false);
+    setUpdateState((prev) => ({ ...prev, status: 'downloading', downloadPercent: 0, error: undefined }));
+
+    const unsubscribe = api.onUpdateDownloadProgress?.((progress) => {
+      setUpdateState((prev) => ({
+        ...prev,
+        status: 'downloading',
+        downloadPercent: progress.percent,
+      }));
+    });
+
+    try {
+      const dlResult = await api.downloadUpdate();
+      if (!dlResult.ok) {
+        setUpdateState((prev) => ({
+          ...prev,
+          status: 'error',
+          error: dlResult.error || '설치 파일 다운로드에 실패했습니다.',
+        }));
+        return;
+      }
+
+      // Safely persist any active practice session before launching installer & quitting
+      handleSaveSession();
+      setUpdateState((prev) => ({ ...prev, status: 'installing', downloadPercent: 100 }));
+
+      const installResult = await api.installUpdate();
+      if (!installResult.ok) {
+        setUpdateState((prev) => ({
+          ...prev,
+          status: 'error',
+          error: installResult.error || '설치 프로그램을 실행할 수 없습니다.',
+        }));
+      }
+    } finally {
+      unsubscribe?.();
+    }
+  }, [handleSaveSession]);
+
+  // Fetch current version and silently check for updates once on startup
+  useEffect(() => {
+    const api = window.electronAPI;
+    if (!api?.getAppVersion) return;
+
+    void api.getAppVersion().then((ver) => {
+      if (ver) {
+        setUpdateState((prev) => ({ ...prev, currentVersion: ver, latestVersion: ver }));
+      }
+    });
+
+    const timer = window.setTimeout(() => {
+      void handleCheckForUpdates(true);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [handleCheckForUpdates]);
 
   const handleResetTimer = () => {
     setShowResetConfirm(true);
@@ -316,6 +444,7 @@ export function App() {
     setMidiSettings(nextMidi);
     midiEngine.current.setListening(nextMidi.enabled);
     midiEngine.current.setSelectedDevice(nextMidi.selectedDeviceId);
+    metronome.current.applySettings(Storage.getMetronomeSettings());
     setTargetMins(Storage.getTargetPracticeMins());
     setPracticeDurationSec(Storage.getTodayStats().totalSec);
     setStatsUpdateKey((k) => k + 1);
@@ -367,6 +496,67 @@ export function App() {
         isMidiActive={isMidiActive}
         theme={theme}
       />
+
+      {/* Compact Top Update Notification Banner */}
+      {!updateBannerDismissed &&
+        (updateState.status === 'available' ||
+          updateState.status === 'downloading' ||
+          updateState.status === 'installing') && (
+          <div
+            className="px-3 py-2 border-b text-xs font-mono space-y-1.5"
+            style={{
+              backgroundColor: `${theme.accent}15`,
+              borderColor: `${theme.accent}50`,
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" style={{ color: theme.accent }} />
+                <span className="truncate font-bold" style={{ color: theme.textPrimary }}>
+                  {updateState.status === 'downloading'
+                    ? `v${updateState.latestVersion} 다운로드 중... (${updateState.downloadPercent}%)`
+                    : updateState.status === 'installing'
+                      ? '세션 저장 완료 · 설치 마법사 실행 중...'
+                      : `새 버전 v${updateState.latestVersion} 출시`}
+                </span>
+              </div>
+
+              {updateState.status === 'available' && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadAndInstallUpdate()}
+                    className="px-2 py-0.5 rounded-[2px] text-[10px] font-bold text-black transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: theme.accent }}
+                  >
+                    업데이트
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUpdateBannerDismissed(true)}
+                    className="p-0.5 rounded transition-colors"
+                    style={{ color: theme.textSecondary }}
+                    title="닫기"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {(updateState.status === 'downloading' || updateState.status === 'installing') && (
+              <div className="h-1 w-full rounded-full overflow-hidden" style={{ backgroundColor: theme.border }}>
+                <div
+                  className="h-full transition-all duration-150"
+                  style={{
+                    width: `${updateState.downloadPercent}%`,
+                    backgroundColor: theme.accent,
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
       <main className="flex-1 overflow-y-auto p-4 space-y-4">
         {activeTab === 'practice' && (
@@ -452,6 +642,9 @@ export function App() {
             onSelectTheme={handleSelectTheme}
             onUpdateCustomAccent={handleUpdateCustomAccent}
             onDataRestored={handleRestoreData}
+            updateState={updateState}
+            onCheckForUpdates={() => void handleCheckForUpdates(false)}
+            onDownloadAndInstallUpdate={() => void handleDownloadAndInstallUpdate()}
           />
         )}
       </main>

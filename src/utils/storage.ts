@@ -1,4 +1,4 @@
-import type { InstrumentCategory, PracticeSession, AudioSettings, MidiSettings } from '../types';
+import type { InstrumentCategory, PracticeSession, AudioSettings, MidiSettings, MetronomeSettings, MetronomeSoundId } from '../types';
 import { getLocalDateString } from './formatters';
 
 export const DEFAULT_CATEGORIES: InstrumentCategory[] = [
@@ -25,11 +25,27 @@ export const DEFAULT_MIDI_SETTINGS: MidiSettings = {
   selectedDeviceId: 'all',
 };
 
+export const VALID_METRONOME_SOUND_IDS: readonly MetronomeSoundId[] = [
+  'classic',
+  'mechanical',
+  'woodblock',
+  'rimshot',
+  'hihat',
+  'snare',
+] as const;
+
+export const DEFAULT_METRONOME_SETTINGS: MetronomeSettings = {
+  soundId: 'classic',
+  volume: 0.8,
+  accentEnabled: true,
+};
+
 const STORAGE_KEYS = {
   CATEGORIES: 'practice_app_categories',
   SESSIONS: 'practice_app_sessions',
   SETTINGS_AUDIO: 'practice_app_audio_settings',
   SETTINGS_MIDI: 'practice_app_midi_settings',
+  SETTINGS_METRONOME: 'practice_app_metronome_settings',
   CURRENT_CATEGORY: 'practice_app_current_category',
   WIDGET_ORDER: 'practice_app_widget_order',
   TARGET_PRACTICE_MINS: 'practice_app_target_mins',
@@ -140,6 +156,45 @@ export const Storage = {
       JSON.stringify({
         enabled: Boolean(settings.enabled),
         selectedDeviceId: typeof settings.selectedDeviceId === 'string' && settings.selectedDeviceId ? settings.selectedDeviceId : 'all',
+      })
+    );
+  },
+
+  getMetronomeSettings(): MetronomeSettings {
+    const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS_METRONOME);
+    if (!raw) return { ...DEFAULT_METRONOME_SETTINGS };
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_METRONOME_SETTINGS };
+      const soundId: MetronomeSoundId = VALID_METRONOME_SOUND_IDS.includes(parsed.soundId)
+        ? parsed.soundId
+        : DEFAULT_METRONOME_SETTINGS.soundId;
+      const volume =
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.max(0, Math.min(1, parsed.volume))
+          : DEFAULT_METRONOME_SETTINGS.volume;
+      const accentEnabled =
+        typeof parsed.accentEnabled === 'boolean' ? parsed.accentEnabled : DEFAULT_METRONOME_SETTINGS.accentEnabled;
+      return { soundId, volume, accentEnabled };
+    } catch {
+      return { ...DEFAULT_METRONOME_SETTINGS };
+    }
+  },
+
+  saveMetronomeSettings(settings: MetronomeSettings) {
+    const soundId: MetronomeSoundId = VALID_METRONOME_SOUND_IDS.includes(settings.soundId)
+      ? settings.soundId
+      : DEFAULT_METRONOME_SETTINGS.soundId;
+    const volume =
+      typeof settings.volume === 'number' && Number.isFinite(settings.volume)
+        ? Math.max(0, Math.min(1, settings.volume))
+        : DEFAULT_METRONOME_SETTINGS.volume;
+    safeSetItem(
+      STORAGE_KEYS.SETTINGS_METRONOME,
+      JSON.stringify({
+        soundId,
+        volume,
+        accentEnabled: Boolean(settings.accentEnabled),
       })
     );
   },
@@ -320,6 +375,7 @@ export const Storage = {
       sessions: this.getSessions(),
       audioSettings: this.getAudioSettings(),
       midiSettings: this.getMidiSettings(),
+      metronomeSettings: this.getMetronomeSettings(),
       targetPracticeMins: this.getTargetPracticeMins(),
       widgetOrder: this.getWidgetOrder(),
     };
@@ -387,6 +443,21 @@ export const Storage = {
             typeof parsed.midiSettings.selectedDeviceId === 'string' && parsed.midiSettings.selectedDeviceId
               ? parsed.midiSettings.selectedDeviceId
               : 'all',
+        });
+      }
+      if (parsed.metronomeSettings && typeof parsed.metronomeSettings === 'object') {
+        this.saveMetronomeSettings({
+          soundId: VALID_METRONOME_SOUND_IDS.includes(parsed.metronomeSettings.soundId)
+            ? parsed.metronomeSettings.soundId
+            : DEFAULT_METRONOME_SETTINGS.soundId,
+          volume:
+            typeof parsed.metronomeSettings.volume === 'number' && Number.isFinite(parsed.metronomeSettings.volume)
+              ? Math.max(0, Math.min(1, parsed.metronomeSettings.volume))
+              : DEFAULT_METRONOME_SETTINGS.volume,
+          accentEnabled:
+            typeof parsed.metronomeSettings.accentEnabled === 'boolean'
+              ? parsed.metronomeSettings.accentEnabled
+              : DEFAULT_METRONOME_SETTINGS.accentEnabled,
         });
       }
       if (typeof parsed.targetPracticeMins === 'number' && Number.isFinite(parsed.targetPracticeMins) && parsed.targetPracticeMins > 0) {

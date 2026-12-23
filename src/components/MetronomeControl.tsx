@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Play, Square, Plus, Minus, SlidersHorizontal } from 'lucide-react';
-import { Metronome } from '../utils/metronome';
-import type { FullTheme } from '../types';
+import { Play, Square, Plus, Minus, SlidersHorizontal, Volume2, VolumeX, ChevronDown, Bell } from 'lucide-react';
+import { Metronome, METRONOME_SOUND_OPTIONS } from '../utils/metronome';
+import { Storage } from '../utils/storage';
+import type { FullTheme, MetronomeSoundId } from '../types';
 
 interface MetronomeControlProps {
   metronome: Metronome;
@@ -32,15 +33,60 @@ export const MetronomeControl: React.FC<MetronomeControlProps> = ({
   const [denominator, setDenominator] = useState(metronome.getDenominator());
   const [currentBeat, setCurrentBeat] = useState(-1);
   const [showCustomSignature, setShowCustomSignature] = useState(false);
+  const [soundId, setSoundId] = useState<MetronomeSoundId>(() => metronome.getSoundId());
+  const [volume, setVolume] = useState<number>(() => metronome.getVolume());
+  const [accentEnabled, setAccentEnabled] = useState<boolean>(() => metronome.getAccentEnabled());
 
   const accentColor = theme?.accent || '#f59e0b';
   const tapTimesRef = useRef<number[]>([]);
+  const lastNonZeroVolumeRef = useRef<number>(volume > 0 ? volume : 0.8);
 
   useEffect(() => {
     metronome.setOnBeat((beat) => {
       setCurrentBeat(beat);
     });
   }, [metronome]);
+
+  const persistMetronomeSettings = (nextSound: MetronomeSoundId, nextVol: number, nextAccent: boolean) => {
+    Storage.saveMetronomeSettings({
+      soundId: nextSound,
+      volume: nextVol,
+      accentEnabled: nextAccent,
+    });
+  };
+
+  const handleSoundChange = (nextSound: MetronomeSoundId) => {
+    setSoundId(nextSound);
+    metronome.setSoundId(nextSound);
+    persistMetronomeSettings(nextSound, volume, accentEnabled);
+    if (!metronome.isActive()) {
+      void metronome.previewSound(nextSound);
+    }
+  };
+
+  const handleVolumeChange = (nextVol: number) => {
+    const clamped = Math.max(0, Math.min(1, nextVol));
+    if (clamped > 0) lastNonZeroVolumeRef.current = clamped;
+    setVolume(clamped);
+    metronome.setVolume(clamped);
+    persistMetronomeSettings(soundId, clamped, accentEnabled);
+  };
+
+  const handleToggleMute = () => {
+    if (volume > 0) {
+      lastNonZeroVolumeRef.current = volume;
+      handleVolumeChange(0);
+    } else {
+      handleVolumeChange(lastNonZeroVolumeRef.current || 0.8);
+    }
+  };
+
+  const handleToggleAccent = () => {
+    const nextAccent = !accentEnabled;
+    setAccentEnabled(nextAccent);
+    metronome.setAccentEnabled(nextAccent);
+    persistMetronomeSettings(soundId, volume, nextAccent);
+  };
 
   const handleToggle = () => {
     const active = metronome.toggle();
@@ -248,6 +294,96 @@ export const MetronomeControl: React.FC<MetronomeControlProps> = ({
         </div>
       )}
 
+      {/* Sound Preset, Accent Toggle & Volume */}
+      <div
+        className="mb-2.5 p-2 rounded-[2px] border space-y-2"
+        style={{ backgroundColor: bgCard, borderColor }}
+      >
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <select
+              value={soundId}
+              onChange={(e) => handleSoundChange(e.target.value as MetronomeSoundId)}
+              aria-label="메트로놈 사운드 선택"
+              className="w-full text-[11px] font-mono font-bold rounded-[2px] py-1 pl-2 pr-6 border focus:outline-none appearance-none cursor-pointer"
+              style={{
+                backgroundColor: bgPanel,
+                borderColor,
+                color: textPrimary,
+              }}
+            >
+              {METRONOME_SOUND_OPTIONS.map((opt) => (
+                <option
+                  key={opt.id}
+                  value={opt.id}
+                  style={{ backgroundColor: bgPanel, color: textPrimary }}
+                >
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="w-3 h-3 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: textSecondary }}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void metronome.previewSound(soundId)}
+            className="px-2 py-1 rounded-[2px] text-[10px] font-mono font-bold border transition-colors shrink-0"
+            style={{ backgroundColor: bgPanel, borderColor, color: textSecondary }}
+            title="선택한 사운드 미리듣기"
+          >
+            TEST
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleAccent}
+            className="flex items-center gap-1 px-2 py-1 rounded-[2px] text-[10px] font-mono font-bold border transition-colors shrink-0"
+            style={
+              accentEnabled
+                ? { backgroundColor: `${accentColor}20`, borderColor: `${accentColor}80`, color: accentColor }
+                : { backgroundColor: bgPanel, borderColor, color: textSecondary }
+            }
+            title={accentEnabled ? '첫 박 강세 켜짐 (클릭하여 끄기)' : '첫 박 강세 꺼짐 (클릭하여 켜기)'}
+          >
+            <Bell className="w-2.5 h-2.5" />
+            <span>강박</span>
+          </button>
+        </div>
+
+        {/* Volume Slider */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            className="p-0.5 rounded transition-colors shrink-0"
+            style={{ color: volume === 0 ? '#ef4444' : textSecondary }}
+            title={volume === 0 ? '음소거 해제' : '음소거'}
+          >
+            {volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+          </button>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(volume * 100)}
+            onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
+            aria-label="메트로놈 볼륨"
+            className="flex-1 h-1 rounded appearance-none cursor-pointer"
+            style={{ accentColor, backgroundColor: borderColor }}
+          />
+          <span
+            className="text-[10px] font-mono font-bold tabular-nums w-8 text-right shrink-0"
+            style={{ color: volume === 0 ? '#ef4444' : textSecondary }}
+          >
+            {Math.round(volume * 100)}%
+          </span>
+        </div>
+      </div>
+
       {/* Beat Indicator */}
       <div
         className="flex items-center justify-center gap-1.5 mb-2.5 h-6 px-3 py-0 rounded-[2px] border overflow-hidden select-none"
@@ -255,7 +391,7 @@ export const MetronomeControl: React.FC<MetronomeControlProps> = ({
       >
         {Array.from({ length: numerator }).map((_, idx) => {
           const isCurrent = isPlaying && currentBeat === idx;
-          const isAccent = idx === 0;
+          const isAccent = accentEnabled && idx === 0;
 
           return (
             <div

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
-import type { AudioSettings, MidiSettings, InstrumentCategory, AudioChannelMode, FullTheme } from '../types';
+import type { AudioSettings, MidiSettings, InstrumentCategory, AudioChannelMode, FullTheme, AppUpdateState } from '../types';
 import { AudioEngine } from '../utils/audioDetector';
 import type { MidiDeviceInfo } from '../utils/midiDetector';
 import { FULL_THEMES } from '../utils/theme';
 import { Storage } from '../utils/storage';
 import { HardwareVuMeter } from './HardwareVuMeter';
-import { Mic, Radio, Plus, Trash2, RefreshCw, Palette, ChevronDown, HelpCircle, Download, Upload } from 'lucide-react';
+import { Mic, Radio, Plus, Trash2, RefreshCw, Palette, ChevronDown, HelpCircle, Download, Upload, ArrowUpCircle, ExternalLink, CheckCircle2 } from 'lucide-react';
 
 interface SettingsPanelProps {
   audioSettings: AudioSettings;
@@ -23,6 +23,9 @@ interface SettingsPanelProps {
   onSelectTheme: (themeId: string) => void;
   onUpdateCustomAccent: (color: string) => void;
   onDataRestored?: () => void;
+  updateState?: AppUpdateState;
+  onCheckForUpdates?: () => void;
+  onDownloadAndInstallUpdate?: () => void;
 }
 
 const INSTRUMENT_ICONS = ['🎸', '🎹', '🥁', '🎻', '🎤', '🎷', '🎺', '🪕', '🎧', '🪗', '🪈', '🎵'];
@@ -43,6 +46,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onSelectTheme,
   onUpdateCustomAccent,
   onDataRestored,
+  updateState,
+  onCheckForUpdates,
+  onDownloadAndInstallUpdate,
 }) => {
   const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
   const [newCatName, setNewCatName] = useState('');
@@ -557,6 +563,152 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </p>
         )}
       </div>
+
+      {/* 6. App Version & Auto Update */}
+      {updateState && (
+        <div
+          className="rounded-[4px] p-3 border space-y-2.5"
+          style={{ backgroundColor: theme.bgPanel, borderColor: theme.border }}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className="text-[10px] font-mono tracking-wider font-bold uppercase flex items-center gap-1.5"
+              style={{ color: theme.textSecondary }}
+            >
+              <ArrowUpCircle className="w-3 h-3" /> 소프트웨어 업데이트
+            </span>
+            <span
+              className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border"
+              style={{
+                backgroundColor: theme.bgCard,
+                borderColor: theme.border,
+                color: theme.textPrimary,
+              }}
+            >
+              v{updateState.currentVersion}
+            </span>
+          </div>
+
+          {!updateState.supported ? (
+            <p className="text-[11px] font-mono" style={{ color: theme.textSecondary }}>
+              웹 브라우저 실행 모드입니다. Windows 데스크톱 설치 앱에서 인앱 업데이트를 지원합니다.
+            </p>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-mono min-w-0">
+                  {updateState.status === 'checking' && (
+                    <span style={{ color: theme.textSecondary }}>최신 버전을 확인하는 중...</span>
+                  )}
+                  {updateState.status === 'idle' && (
+                    <span style={{ color: theme.textSecondary }}>GitHub Releases에서 최신 버전을 확인합니다.</span>
+                  )}
+                  {updateState.status === 'up-to-date' && (
+                    <span className="flex items-center gap-1 text-emerald-400 font-bold">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> 최신 버전입니다 (v{updateState.currentVersion})
+                    </span>
+                  )}
+                  {updateState.status === 'available' && (
+                    <span className="font-bold" style={{ color: theme.accent }}>
+                      새 버전 v{updateState.latestVersion} 사용 가능
+                      {updateState.installerSize > 0
+                        ? ` (${(updateState.installerSize / (1024 * 1024)).toFixed(1)}MB)`
+                        : ''}
+                    </span>
+                  )}
+                  {updateState.status === 'downloading' && (
+                    <span className="font-bold" style={{ color: theme.accent }}>
+                      설치 파일 다운로드 중... {updateState.downloadPercent}%
+                    </span>
+                  )}
+                  {updateState.status === 'installing' && (
+                    <span className="font-bold" style={{ color: theme.accent }}>
+                      세션 저장 완료 · 설치 마법사를 실행합니다...
+                    </span>
+                  )}
+                  {updateState.status === 'error' && (
+                    <span className="text-rose-400">{updateState.error || '업데이트 확인 실패'}</span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={
+                    updateState.status === 'checking' ||
+                    updateState.status === 'downloading' ||
+                    updateState.status === 'installing'
+                  }
+                  onClick={onCheckForUpdates}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-[2px] border text-[10px] font-mono font-bold shrink-0 transition-opacity disabled:opacity-40"
+                  style={{ backgroundColor: theme.bgCard, borderColor: theme.border, color: theme.textPrimary }}
+                >
+                  <RefreshCw className={`w-3 h-3 ${updateState.status === 'checking' ? 'animate-spin' : ''}`} />
+                  확인
+                </button>
+              </div>
+
+              {(updateState.status === 'downloading' || updateState.status === 'installing') && (
+                <div className="h-1.5 w-full rounded-full overflow-hidden" style={{ backgroundColor: theme.border }}>
+                  <div
+                    className="h-full transition-all duration-150"
+                    style={{
+                      width: `${updateState.downloadPercent}%`,
+                      backgroundColor: theme.accent,
+                    }}
+                  />
+                </div>
+              )}
+
+              {updateState.status === 'available' && (
+                <div className="space-y-2 pt-1">
+                  {updateState.releaseNotes && (
+                    <div
+                      className="p-2 rounded-[2px] border max-h-28 overflow-y-auto text-[10px] font-mono whitespace-pre-wrap leading-relaxed"
+                      style={{
+                        backgroundColor: theme.bgCard,
+                        borderColor: theme.border,
+                        color: theme.textSecondary,
+                      }}
+                    >
+                      {updateState.releaseNotes}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onDownloadAndInstallUpdate}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-[2px] text-xs font-mono font-bold text-black transition-opacity hover:opacity-90"
+                      style={{ backgroundColor: theme.accent }}
+                    >
+                      <Download className="w-3.5 h-3.5" /> v{updateState.latestVersion} 지금 업데이트
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void window.electronAPI?.openExternalUrl?.(updateState.releaseUrl)}
+                      className="py-1.5 px-2.5 rounded-[2px] border text-[10px] font-mono flex items-center gap-1"
+                      style={{ backgroundColor: theme.bgCard, borderColor: theme.border, color: theme.textSecondary }}
+                      title="GitHub 릴리즈 페이지 열기"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {updateState.status === 'error' && (
+                <button
+                  type="button"
+                  onClick={() => void window.electronAPI?.openExternalUrl?.(updateState.releaseUrl)}
+                  className="inline-flex items-center gap-1 text-[10px] font-mono underline"
+                  style={{ color: theme.textSecondary }}
+                >
+                  <ExternalLink className="w-3 h-3" /> GitHub에서 수동으로 확인하기
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

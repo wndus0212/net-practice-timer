@@ -40,6 +40,36 @@ export interface MidiSettings {
   selectedDeviceId: string;
 }
 
+export type MetronomeSoundId = 'classic' | 'mechanical' | 'woodblock' | 'rimshot' | 'hihat' | 'snare';
+
+export interface MetronomeSettings {
+  soundId: MetronomeSoundId;
+  volume: number; // 0.0 ~ 1.0
+  accentEnabled: boolean;
+}
+
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'installing'
+  | 'error';
+
+export interface AppUpdateState {
+  supported: boolean;
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion: string;
+  releaseNotes: string;
+  releaseUrl: string;
+  installerName: string | null;
+  installerSize: number;
+  downloadPercent: number;
+  error?: string;
+}
+
 export interface FullTheme {
   id: string;
   name: string;
