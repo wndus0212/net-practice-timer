@@ -6,6 +6,7 @@ interface TunerPanelProps {
   tunerResult: TunerResult | null;
   isListening: boolean;
   onStartListening: () => void;
+  currentAudioLevel?: number;
   theme: FullTheme;
   compact?: boolean;
 }
@@ -14,10 +15,11 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
   tunerResult,
   isListening,
   onStartListening,
+  currentAudioLevel = 0,
   theme,
   compact = false
 }) => {
-  const isInTune = tunerResult && Math.abs(tunerResult.cents) <= 3;
+  const isInTune = tunerResult && Math.abs(tunerResult.cents) <= 5;
   const cents = tunerResult ? tunerResult.cents : 0;
   const clampedCents = Math.max(-50, Math.min(50, cents));
   const needlePosition = 50 + clampedCents; // 0% to 100%
@@ -141,6 +143,25 @@ export const TunerPanel: React.FC<TunerPanelProps> = ({
           <span>-50♭</span>
           <span className="text-emerald-500 font-bold">0</span>
           <span>+50♯</span>
+        </div>
+
+        {/* Live Input Signal Bar */}
+        <div className="mt-3 pt-2 border-t flex items-center gap-2" style={{ borderColor: theme.border }}>
+          <span className="text-[9px] font-mono shrink-0" style={{ color: theme.textSecondary }}>
+            INPUT
+          </span>
+          <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: theme.bgCard }}>
+            <div
+              className="h-full transition-all duration-75"
+              style={{
+                width: `${Math.min(100, currentAudioLevel)}%`,
+                backgroundColor: currentAudioLevel > 5 ? theme.accent : theme.border,
+              }}
+            />
+          </div>
+          <span className="text-[9px] font-mono tabular-nums w-7 text-right shrink-0" style={{ color: theme.textSecondary }}>
+            {currentAudioLevel}%
+          </span>
         </div>
       </div>
     </div>

@@ -44,8 +44,8 @@ export function App() {
   const [updateState, setUpdateState] = useState<AppUpdateState>({
     supported: Boolean(typeof window !== 'undefined' && window.electronAPI?.checkForUpdates),
     status: 'idle',
-    currentVersion: '1.1.0',
-    latestVersion: '1.1.0',
+    currentVersion: '1.1.1',
+    latestVersion: '1.1.1',
     releaseNotes: '',
     releaseUrl: 'https://github.com/wndus0212/net-practice-timer/releases/latest',
     installerName: null,
@@ -589,6 +589,7 @@ export function App() {
               tunerResult={tunerResult}
               isListening={isAudioRunning}
               onStartListening={() => startAudio()}
+              currentAudioLevel={currentAudioLevel}
               theme={theme}
             />
           </div>

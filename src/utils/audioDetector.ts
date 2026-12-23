@@ -3,11 +3,11 @@ import type { TunerResult, AudioSettings } from '../types';
 const NOTE_STRINGS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 export function frequencyToNote(frequency: number): TunerResult | null {
-  if (frequency <= 0 || isNaN(frequency)) return null;
+  if (frequency <= 0 || !Number.isFinite(frequency)) return null;
 
   const noteNum = 12 * (Math.log(frequency / 440) / Math.log(2)) + 69;
   const roundedNote = Math.round(noteNum);
-  const cents = Math.floor((noteNum - roundedNote) * 100);
+  const cents = Math.round((noteNum - roundedNote) * 100);
 
   const noteName = NOTE_STRINGS[((roundedNote % 12) + 12) % 12];
   const octave = Math.floor(roundedNote / 12) - 1;
@@ -17,83 +17,114 @@ export function frequencyToNote(frequency: number): TunerResult | null {
     octave: octave >= 0 ? octave : 0,
     cents,
     frequency: Math.round(frequency * 10) / 10,
-    clarity: 1
+    clarity: 1,
   };
 }
 
-function autoCorrelate(buffer: Float32Array, sampleRate: number): { freq: number; clarity: number } {
-  const SIZE = buffer.length;
+/**
+ * YIN pitch detection (Cumulative Mean Normalized Difference Function)
+ * - Removes DC offset for USB mics / audio interfaces
+ * - Handles low frequencies (bass E1 ~41Hz, guitar E2 ~82Hz) and high harmonics accurately
+ * - Avoids lag-length bias and octave errors common in raw autocorrelation
+ */
+export function detectPitchYIN(buffer: Float32Array, sampleRate: number): { freq: number; clarity: number } {
+  const size = buffer.length;
+  const halfSize = Math.floor(size / 2);
+
+  // Remove DC offset and compute RMS
+  let mean = 0;
+  for (let i = 0; i < size; i++) {
+    mean += buffer[i];
+  }
+  mean /= size;
+
   let rms = 0;
-
-  for (let i = 0; i < SIZE; i++) {
-    const val = buffer[i];
-    rms += val * val;
+  const centered = new Float32Array(size);
+  for (let i = 0; i < size; i++) {
+    const v = buffer[i] - mean;
+    centered[i] = v;
+    rms += v * v;
   }
-  rms = Math.sqrt(rms / SIZE);
+  rms = Math.sqrt(rms / size);
 
-  if (rms < 0.008) {
+  if (rms < 0.0025) {
     return { freq: -1, clarity: 0 };
   }
 
-  let r1 = 0;
-  let r2 = SIZE - 1;
-  const thres = 0.2;
-  for (let i = 0; i < SIZE / 2; i++) {
-    if (Math.abs(buffer[i]) < thres) {
-      r1 = i;
+  // Frequency bounds: 30Hz (low B0/E1 bass) ~ 2400Hz (covers guitar, bass, piano, vocal, violin)
+  const minLag = Math.max(2, Math.floor(sampleRate / 2400));
+  const maxLag = Math.min(halfSize - 1, Math.floor(sampleRate / 30));
+  if (maxLag <= minLag) {
+    return { freq: -1, clarity: 0 };
+  }
+
+  // Step 1 & 2: Difference function d(tau) & Cumulative Mean Normalized Difference d'(tau)
+  const cmndf = new Float32Array(maxLag + 1);
+  cmndf[0] = 1;
+  let runningSum = 0;
+
+  // Compute d(tau) for 1..maxLag (for accurate cumulative mean from tau=1)
+  for (let tau = 1; tau <= maxLag; tau++) {
+    let diff = 0;
+    for (let j = 0; j < halfSize; j++) {
+      const delta = centered[j] - centered[j + tau];
+      diff += delta * delta;
+    }
+    runningSum += diff;
+    cmndf[tau] = runningSum > 0 ? (diff * tau) / runningSum : 1;
+  }
+
+  // Step 3: Absolute threshold search (first local minimum below threshold avoids octave errors)
+  const threshold = 0.22;
+  let tauEstimate = -1;
+  for (let tau = minLag; tau <= maxLag; tau++) {
+    if (cmndf[tau] < threshold) {
+      while (tau + 1 <= maxLag && cmndf[tau + 1] < cmndf[tau]) {
+        tau++;
+      }
+      tauEstimate = tau;
       break;
     }
   }
-  for (let i = 1; i < SIZE / 2; i++) {
-    if (Math.abs(buffer[SIZE - i]) < thres) {
-      r2 = SIZE - i;
-      break;
+
+  // Fallback: if no dip crossed strict threshold, accept a clear global minimum (< 0.35)
+  if (tauEstimate === -1) {
+    let bestVal = 0.35;
+    for (let tau = minLag; tau <= maxLag; tau++) {
+      if (cmndf[tau] < bestVal) {
+        bestVal = cmndf[tau];
+        tauEstimate = tau;
+      }
     }
   }
 
-  const trimmedLength = Math.max(0, r2 - r1);
-  const c = new Float32Array(trimmedLength);
-
-  for (let i = 0; i < trimmedLength; i++) {
-    for (let j = 0; j < trimmedLength - i; j++) {
-      c[i] = c[i] + buffer[r1 + j] * buffer[r1 + j + i];
-    }
-  }
-
-  let d = 0;
-  while (d + 1 < c.length && c[d] > c[d + 1]) d++;
-  let maxval = -1;
-  let maxpos = -1;
-  for (let i = d; i < c.length; i++) {
-    if (c[i] > maxval) {
-      maxval = c[i];
-      maxpos = i;
-    }
-  }
-
-  if (maxpos <= 0) {
+  if (tauEstimate <= 0) {
     return { freq: -1, clarity: 0 };
   }
 
-  let T0 = maxpos;
-  const x1 = c[T0 - 1] || 0;
-  const x2 = c[T0] || 0;
-  const x3 = c[T0 + 1] || 0;
-
-  const a = (x1 + x3 - 2 * x2) / 2;
-  const b = (x3 - x1) / 2;
-  if (a !== 0) {
-    T0 = T0 - b / (2 * a);
+  // Step 4: Parabolic interpolation around tauEstimate for sub-sample cent precision
+  let betterTau = tauEstimate;
+  if (tauEstimate > 1 && tauEstimate < maxLag) {
+    const s0 = cmndf[tauEstimate - 1];
+    const s1 = cmndf[tauEstimate];
+    const s2 = cmndf[tauEstimate + 1];
+    const denom = 2 * (2 * s1 - s2 - s0);
+    if (Math.abs(denom) > 1e-9) {
+      const shift = (s2 - s0) / denom;
+      if (Math.abs(shift) < 1) {
+        betterTau = tauEstimate + shift;
+      }
+    }
   }
 
-  if (T0 <= 0) {
+  if (betterTau <= 0) {
     return { freq: -1, clarity: 0 };
   }
 
-  const freq = sampleRate / T0;
-  const clarity = c[0] > 0 ? maxval / c[0] : 0;
+  const freq = sampleRate / betterTau;
+  const clarity = Math.max(0, Math.min(1, 1 - cmndf[tauEstimate]));
 
-  return { freq, clarity: isNaN(clarity) ? 0 : Math.min(1, Math.max(0, clarity)) };
+  return { freq, clarity };
 }
 
 export class AudioEngine {
@@ -108,10 +139,13 @@ export class AudioEngine {
   private animationFrameId: number | null = null;
   private timerId: number | null = null;
   private isRunning = false;
-  private buffer: Float32Array = new Float32Array(2048);
-  private bufferR: Float32Array = new Float32Array(2048);
+  private buffer: Float32Array = new Float32Array(4096);
+  private bufferR: Float32Array = new Float32Array(4096);
   private lastUiEmitTime = 0;
   private lastPitchTime = 0;
+  private lastValidPitchTime = 0;
+  private pitchHistory: number[] = [];
+  private smoothedFreq: number | null = null;
   private lastDetectedState = false;
   private startGeneration = 0;
 
@@ -193,10 +227,10 @@ export class AudioEngine {
       this.sourceNode = this.audioCtx.createMediaStreamSource(this.micStream);
 
       this.analyser = this.audioCtx.createAnalyser();
-      this.analyser.fftSize = 2048;
+      this.analyser.fftSize = 4096;
 
       this.analyserR = this.audioCtx.createAnalyser();
-      this.analyserR.fftSize = 2048;
+      this.analyserR.fftSize = 4096;
 
       // Create a splitter to independently analyze Left (Ch1) and Right (Ch2)
       this.splitterNode = this.audioCtx.createChannelSplitter(2);
@@ -257,8 +291,13 @@ export class AudioEngine {
 
   setPitchDetectionEnabled(enabled: boolean) {
     this.enablePitchDetection = enabled;
-    if (!enabled && this.onPitchDetected) {
-      this.onPitchDetected(null);
+    if (!enabled) {
+      this.pitchHistory = [];
+      this.smoothedFreq = null;
+      this.lastValidPitchTime = 0;
+      if (this.onPitchDetected) {
+        this.onPitchDetected(null);
+      }
     }
   }
 
@@ -316,23 +355,42 @@ export class AudioEngine {
       this.onVolumeChange(normalizedVol, isSoundDetected, effectiveRms);
     }
 
-    // Pitch Detection for Tuner: only run O(N^2) autocorrelation when tuner is active (~15fps)
-    if (this.enablePitchDetection && this.onPitchDetected && this.audioCtx && now - this.lastPitchTime >= 65) {
+    // Pitch Detection for Tuner: independent of practice sensitivity gate so quiet notes & sustain work smoothly
+    if (this.enablePitchDetection && this.onPitchDetected && this.audioCtx && now - this.lastPitchTime >= 50) {
       this.lastPitchTime = now;
-      if (isSoundDetected && effectiveRms > 0.012) {
-        const { freq, clarity } = autoCorrelate(targetBuffer, this.audioCtx.sampleRate);
-        if (freq > 20 && freq < 4500 && clarity > 0.6) {
-          const noteInfo = frequencyToNote(freq);
+      if (effectiveRms > 0.0025) {
+        const { freq, clarity } = detectPitchYIN(targetBuffer, this.audioCtx.sampleRate);
+        if (freq > 30 && freq < 2400 && clarity > 0.55) {
+          this.pitchHistory.push(freq);
+          if (this.pitchHistory.length > 3) {
+            this.pitchHistory.shift();
+          }
+
+          // Median filter across recent frames to reject single-frame octave glitches
+          const sorted = [...this.pitchHistory].sort((a, b) => a - b);
+          const medianFreq = sorted[Math.floor(sorted.length / 2)];
+
+          // Smooth minor jitter within the same note; snap immediately on large note jumps
+          if (this.smoothedFreq !== null && Math.abs(medianFreq - this.smoothedFreq) / this.smoothedFreq < 0.04) {
+            this.smoothedFreq = this.smoothedFreq * 0.65 + medianFreq * 0.35;
+          } else {
+            this.smoothedFreq = medianFreq;
+          }
+
+          this.lastValidPitchTime = now;
+          const noteInfo = frequencyToNote(this.smoothedFreq);
           if (noteInfo) {
             noteInfo.clarity = clarity;
             this.onPitchDetected(noteInfo);
-          } else {
-            this.onPitchDetected(null);
           }
-        } else {
+        } else if (now - this.lastValidPitchTime > 500) {
+          this.pitchHistory = [];
+          this.smoothedFreq = null;
           this.onPitchDetected(null);
         }
-      } else {
+      } else if (now - this.lastValidPitchTime > 500) {
+        this.pitchHistory = [];
+        this.smoothedFreq = null;
         this.onPitchDetected(null);
       }
     }
