@@ -126,10 +126,10 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
   );
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {/* Track Selector */}
       <div
-        className="px-3 py-2 rounded-[3px] border flex items-center justify-between"
+        className="px-2.5 py-1.5 rounded-[3px] border flex items-center justify-between"
         style={{
           backgroundColor: theme.bgPanel,
           borderColor: theme.border,
@@ -198,7 +198,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
               onDragEnter={() => handleDragEnter(index)}
               onDragEnd={handleDragEnd}
               onDragOver={(e) => e.preventDefault()}
-              className={`p-4 rounded-[4px] border flex flex-col items-center relative transition-all duration-150 ${
+              className={`p-2.5 rounded-[4px] border flex flex-col items-center relative transition-all duration-150 ${
                 isBeingDragged ? 'opacity-40 scale-[0.98] border-dashed' : ''
               }`}
               style={{
@@ -208,7 +208,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
             >
               {/* Header Bar */}
               <div
-                className="w-full flex items-center justify-between pb-2 mb-2 border-b"
+                className="w-full flex items-center justify-between pb-1.5 mb-1.5 border-b"
                 style={{ borderColor: theme.border }}
               >
                 <div className="flex items-center gap-2">
@@ -235,7 +235,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
 
               {/* Target Input (Direct Typing & Stepper) */}
               <div
-                className="w-full flex items-center justify-between p-2 rounded-[2px] border mb-3"
+                className="w-full flex items-center justify-between px-2 py-1.5 rounded-[2px] border mb-1.5"
                 style={{ backgroundColor: theme.bgCard, borderColor: theme.border }}
               >
                 <div className="flex items-center gap-1.5">
@@ -283,28 +283,28 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
               </div>
 
               {/* Circular Progress Gauge */}
-              <div className="my-1">
+              <div className="my-0.5">
                 <CircularGauge
                   progress={progressRatio}
-                  size={210}
-                  strokeWidth={7}
+                  size={152}
+                  strokeWidth={6}
                   isActive={isPracticing}
                   accentColor={theme.accent}
                 >
                   <div className="flex flex-col items-center">
                     <span
-                      className="text-[9px] font-mono tracking-widest uppercase mb-0.5"
+                      className="text-[8px] font-mono tracking-widest uppercase mb-0.5"
                       style={{ color: theme.textSecondary }}
                     >
                       SESSION TIME
                     </span>
                     <span
-                      className="text-4xl font-black font-mono tracking-tight tabular-nums"
+                      className="text-[26px] leading-none font-black font-mono tracking-tight tabular-nums"
                       style={{ color: isPracticing ? theme.textPrimary : theme.textSecondary }}
                     >
                       {formatTime(practiceDurationSec)}
                     </span>
-                    <div className="flex items-center gap-1.5 mt-1 font-mono text-[11px]">
+                    <div className="flex items-center gap-1 mt-1 font-mono text-[10px]">
                       <span className="font-bold" style={{ color: theme.accent }}>
                         {progressPercent}%
                       </span>
@@ -316,8 +316,8 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
               </div>
 
               {/* Hang Time Indicator */}
-              <div className="w-full max-w-[210px] mt-2 mb-3">
-                <div className="flex justify-between text-[9px] font-mono mb-1" style={{ color: theme.textSecondary }}>
+              <div className="w-full max-w-[190px] mt-1 mb-2">
+                <div className="flex justify-between text-[9px] font-mono mb-0.5" style={{ color: theme.textSecondary }}>
                   <span>PAUSE BUFFER ({hangTimeTotal}S)</span>
                   <span className="font-bold" style={{ color: theme.textPrimary }}>{hangTimeRemaining.toFixed(1)}s</span>
                 </div>
@@ -337,7 +337,7 @@ export const PracticePanel: React.FC<PracticePanelProps> = ({
 
               {/* Session Controls */}
               <div
-                className="w-full flex items-center gap-2 pt-2 border-t"
+                className="w-full flex items-center gap-1.5 pt-1.5 border-t"
                 style={{ borderColor: theme.border }}
               >
                 <div

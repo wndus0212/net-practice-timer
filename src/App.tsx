@@ -44,8 +44,8 @@ export function App() {
   const [updateState, setUpdateState] = useState<AppUpdateState>({
     supported: Boolean(typeof window !== 'undefined' && window.electronAPI?.checkForUpdates),
     status: 'idle',
-    currentVersion: '1.1.1',
-    latestVersion: '1.1.1',
+    currentVersion: '1.1.2',
+    latestVersion: '1.1.2',
     releaseNotes: '',
     releaseUrl: 'https://github.com/wndus0212/net-practice-timer/releases/latest',
     installerName: null,
@@ -558,7 +558,7 @@ export function App() {
           </div>
         )}
 
-      <main className="flex-1 overflow-y-auto p-4 space-y-4">
+      <main className="flex-1 overflow-y-auto p-2.5 space-y-2.5">
         {activeTab === 'practice' && (
           <PracticePanel
             categories={categories}
